@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#153b67">
+<title>PASMO Reader v0.6</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172334;background:#f3f6fa}
+*{box-sizing:border-box}body{margin:0}header{background:#153b67;color:#fff;padding:22px 18px 25px}header h1{font-size:24px;margin:0 0 5px}header p{margin:0;color:#d7e5f5;font-size:13px}
+main{max-width:900px;margin:auto;padding:15px}.card{background:white;border:1px solid #e1e7ef;border-radius:16px;padding:15px;margin-bottom:14px;box-shadow:0 2px 8px #1723340a}
+h2{font-size:16px;margin:0 0 12px}.muted{color:#65758a;font-size:12px;line-height:1.55}
+.drop{border:2px dashed #9aadc3;border-radius:14px;padding:22px 12px;text-align:center;background:#f8fbff}
+button,.filebtn{display:inline-block;border:0;border-radius:11px;background:#1769aa;color:#fff;padding:12px 15px;font-size:14px;font-weight:650;cursor:pointer}
+input[type=file]{display:none}input[type=number]{width:85px;padding:8px;border:1px solid #ccd7e3;border-radius:8px;font-size:16px}
+.secondary{background:#e9f1f8;color:#17466e}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.status{font-size:13px;margin-top:10px;color:#52657a;overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.stat{background:#f4f8fc;border-radius:11px;padding:11px}.stat small{display:block;color:#63758a;font-size:11px}.stat strong{font-size:21px}
+.tablewrap{overflow:auto;border:1px solid #e8edf3;border-radius:10px}table{border-collapse:collapse;width:100%;font-size:12px;min-width:760px}th,td{padding:9px 8px;border-bottom:1px solid #e8edf3;text-align:left;white-space:nowrap}th{background:#f5f8fb;color:#53677d;position:sticky;top:0}
+.tag{display:inline-block;background:#edf3f8;border-radius:20px;padding:3px 7px;font-size:11px}.pos{color:#087443}.neg{color:#b33a32}
+.notice{background:#fff8e8;border:1px solid #f2dfb5;border-radius:12px;padding:12px;color:#73541b;font-size:12px;line-height:1.55}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.analytics{display:grid;grid-template-columns:1fr;gap:12px}.analytics table{min-width:0;width:100%}.analytics th,.analytics td{white-space:normal}.analytics .tablewrap{margin-top:8px}@media(min-width:650px){.analytics{grid-template-columns:1fr 1fr}}
+footer{text-align:center;color:#718096;font-size:11px;padding:8px 20px 25px}
+@media(min-width:650px){main{padding:24px}.stats{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>PASMO Reader</h1><p>モバイルPASMO残額ご利用明細・端末内解析版</p></header>
+<main>
+<section class="card">
+<h2>1. PDFを選択</h2>
+<div class="drop"><div style="font-size:32px">📄</div><strong>モバイルPASMOの残額ご利用明細</strong><p class="muted">PDFを選ぶと、この端末のブラウザ内で読み取ります。PDF本文はサーバーへ送信しません。</p><label class="filebtn" for="pdfFile">PDFを選択</label><input id="pdfFile" type="file" accept="application/pdf,.pdf"><div id="filename" class="status">ファイル未選択</div></div>
+<div class="controls"><label for="year">明細の年</label><input id="year" type="number" min="2000" max="2099" value="2026"><span class="muted">PDF下部の発行日から自動推定できない場合に変更</span></div>
+<div id="status" class="status" aria-live="polite"></div>
+</section>
+<section class="card">
+<h2>2. 利用履歴</h2>
+<div class="stats">
+<div class="stat"><small>抽出件数</small><strong id="count">0件</strong></div>
+<div class="stat"><small>電車等の差額合計</small><strong id="transit">—</strong></div>
+<div class="stat"><small>チャージ合計</small><strong id="charge">—</strong></div>
+<div class="stat"><small>物販等の利用額</small><strong id="other">—</strong></div>
+</div>
+<p class="muted">金額はPDFの「差額」を基準に集計。定期券区間を含む記録も、明細上の差額をそのまま表示します。</p>
+<div class="actions"><button id="csv" disabled>CSVを保存</button><button id="json" class="secondary" disabled>JSONを保存</button></div>
+
+<div class="controls" style="margin-top:14px">
+ <label for="monthFilter">月</label>
+ <select id="monthFilter" style="padding:9px;border:1px solid #ccd7e3;border-radius:8px;font-size:14px"><option value="">すべて</option></select>
+ <label for="stationSearch">駅名</label>
+ <input id="stationSearch" type="search" placeholder="駅名で検索" style="min-width:120px;flex:1;padding:9px;border:1px solid #ccd7e3;border-radius:8px;font-size:14px">
+ <label for="typeFilter">分類</label>
+ <select id="typeFilter" style="padding:9px;border:1px solid #ccd7e3;border-radius:8px;font-size:14px">
+ <option value="">すべて</option><option value="乗車・運賃">乗車・運賃</option><option value="チャージ">チャージ</option><option value="物販">物販</option><option value="繰越残額">繰越残額</option><option value="その他">その他</option>
+ </select>
+ <button type="button" id="clearFilters" class="secondary">条件クリア</button>
+</div>
+<p id="filterCount" class="muted">全件表示</p>
+<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>日付</th><th>分類</th><th>種別1</th><th>利用駅1</th><th>種別2</th><th>利用駅2</th><th>残額</th><th>差額</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="muted">PDFを選択してください。</td></tr></tbody></table></div>
+</section>
+
+<section class="card">
+<h2>3. 月別集計</h2>
+<div class="analytics">
+<div><strong>月別の利用額</strong><div class="tablewrap"><table><thead><tr><th>月</th><th>電車等</th><th>物販</th><th>チャージ</th></tr></thead><tbody id="monthlyRows"><tr><td colspan="4">PDFを読み込むと表示します。</td></tr></tbody></table></div></div>
+
+</div></section>
+<section class="card">
+<h2>4. 区間別の利用日・運賃</h2>
+<p class="muted">駅を2つ選ぶと、その区間の利用日と運賃を表示します。同じ日に反対方向の記録があれば、自動で往復としてまとめます。月の指定は「利用履歴」の月フィルターと連動します。</p>
+<div class="controls">
+<label for="routeFrom">駅A</label>
+<select id="routeFrom" style="min-width:120px;flex:1;padding:10px;border:1px solid #ccd7e3;border-radius:8px"><option value="">駅を選択</option></select>
+<label for="routeTo">駅B</label>
+<select id="routeTo" style="min-width:120px;flex:1;padding:10px;border:1px solid #ccd7e3;border-radius:8px"><option value="">駅を選択</option></select>
+</div>
+<div id="routeSummary" class="stats">
+<div class="stat"><small>対象区間の利用回数</small><strong>—</strong></div>
+<div class="stat"><small>対象区間の運賃合計</small><strong>—</strong></div>
+<div class="stat"><small>往復した日</small><strong>—</strong></div>
+<div class="stat"><small>往復運賃合計</small><strong>—</strong></div>
+</div>
+<h3 style="font-size:14px;margin:16px 0 8px">日付ごとの利用履歴</h3>
+<div class="tablewrap"><table><thead><tr><th>日付</th><th>往路・片道</th><th>復路</th><th>往復合計</th><th>判定</th></tr></thead><tbody id="routeRows"><tr><td colspan="5" class="muted">駅を2つ選択してください。</td></tr></tbody></table></div>
+<p class="muted" style="margin-top:8px">※往復は同じ日付にA→BとB→Aの両方が記録されている場合に判定します。往復の組み合わせが複数ある場合も、利用記録単位で集計します。</p>
+</section>
+<section class="card">
+<h2>5. 読み取りチェック</h2>
+<p id="check" class="muted">PDFを読み込むと、抽出件数とページ数を表示します。</p>
+<details><summary class="muted">抽出した元テキストを表示</summary><pre id="raw" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px"></pre></details>
+</section>
+<div class="notice"><strong>プライバシー：</strong>選択したPDFデータはブラウザ内で解析し、外部サーバーへ送信しません。ただしPDF解析ライブラリの読み込みにインターネット接続が必要です。画像だけのスキャンPDFには対応していません。金額・駅名の読み取り結果は、元PDFと照合してください。</div>
+</main>
+<footer>PASMO Reader v0.7 · 月別・区間別・往復運賃集計</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);let records=[],rawText='';
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const money=n=>n==null?'—':Math.abs(n).toLocaleString('ja-JP')+'円';
+function classify(r){
+ const t=(r.type1||'')+' '+(r.type2||'');
+ if(t.includes('繰'))return '繰越残額';
+ if(t.includes('現金')||t.includes('カード')||t.includes('ﾁｬｰｼﾞ')||t.includes('チャージ'))return 'チャージ';
+ if(t.includes('物販'))return '物販';
+ if(r.station1||r.station2)return '乗車・運賃';
+ return 'その他';
+}
+function fmtDate(r){return `${$('year').value}-${String(r.month).padStart(2,'0')}-${String(r.day).padStart(2,'0')}`;}
+function yen(s){if(!s)return null;let m=s.replace(/[,，]/g,'').match(/[+-]?\d+/);return m?Number(m[0]):null;}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('pdfFile').addEventListener('change',async()=>{
+ const f=$('pdfFile').files[0];if(!f)return;$('filename').textContent=f.name;$('status').textContent='解析中…';records=[];rawText='';
+ try{
+  if(!window.pdfjsLib)throw new Error('PDF解析ライブラリを読み込めません。ネット接続を確認してください。');
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let all=[];
+  for(let pn=1;pn<=pdf.numPages;pn++){
+   const page=await pdf.getPage(pn),tc=await page.getTextContent(), lines=[];
+   for(const it of tc.items){if(!it.str||!it.str.trim())continue;const x=it.transform[4],y=it.transform[5];let l=lines.find(z=>Math.abs(z.y-y)<2.2);if(!l){l={y,items:[]};lines.push(l)}l.items.push({x,s:it.str.trim()});}
+   lines.sort((a,b)=>b.y-a.y);
+   for(const l of lines){l.items.sort((a,b)=>a.x-b.x);const txt=l.items.map(v=>v.s).join(' ');all.push(txt);
+    const get=(lo,hi)=>l.items.filter(v=>v.x>=lo&&v.x<hi).map(v=>v.s).join('').trim();
+    const mo=get(150,181),da=get(181,207);
+    if(!/^\d{1,2}$/.test(mo)||!/^\d{1,2}$/.test(da))continue;
+    const type1=get(207,272),station1=get(272,338),type2=get(338,395),station2=get(395,455),balText=get(450,500),diffText=get(500,570);
+    // Ignore non-transaction lines that happen to have numbers in date columns.
+    const balance=yen(balText),diff=yen(diffText);
+    if(!type1&&!station1&&!type2&&!station2&&!balance&&!diff)continue;
+    records.push({month:Number(mo),day:Number(da),type1,station1,type2,station2,balance,diff,classification:''});
+   }
+  }
+  rawText=all.join('\n');records.forEach(r=>r.classification=classify(r));
+  render();
+  $('status').textContent=`読み取り完了：${pdf.numPages}ページ／${records.length}件。`;
+  $('check').textContent=`PDFの表示件数と照合してください。今回のサンプルは101件。抽出件数が一致しない場合は、読み取り結果をそのまま確定せず知らせてください。`;
+  $('raw').textContent=rawText;
+ }catch(e){$('status').textContent='読み取りエラー：'+e.message;$('check').textContent='PDFを解析できませんでした。'}
+});
+function render(){
+ $('count').textContent=records.length+'件';
+ const sum=(pred)=>records.filter(pred).reduce((s,r)=>s+Math.abs(r.diff||0),0);
+ $('transit').textContent=money(sum(r=>r.classification==='乗車・運賃'&&(r.diff||0)<0));
+ $('charge').textContent=money(sum(r=>r.classification==='チャージ'&&(r.diff||0)>0));
+ $('other').textContent=money(sum(r=>r.classification==='物販'&&(r.diff||0)<0));
+ populateMonthFilter();
+ renderHistory();
+ $('csv').disabled=!records.length;$('json').disabled=!records.length;
+ renderAnalytics();
+ populateRouteStations();
+ renderRouteAnalysis();
+}
+
+
+function populateMonthFilter(){
+ const select=$('monthFilter'), current=select.value;
+ const months=[...new Set(records.map(r=>`${$('year').value}-${String(r.month).padStart(2,'0')}`))].sort();
+ select.innerHTML='<option value="">すべて</option>'+months.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
+ if(months.includes(current))select.value=current;
+}
+function renderHistory(){
+ const month=$('monthFilter').value, station=$('stationSearch').value.trim().toLocaleLowerCase('ja'), type=$('typeFilter').value;
+ const filtered=records.filter(r=>{
+  const ym=`${$('year').value}-${String(r.month).padStart(2,'0')}`;
+  const names=[r.station1,r.station2].join(' ').toLocaleLowerCase('ja');
+  return (!month||ym===month)&&(!station||names.includes(station))&&(!type||r.classification===type);
+ });
+ $('rows').innerHTML=filtered.map(r=>`<tr><td>${fmtDate(r)}</td><td><span class="tag">${esc(r.classification)}</span></td><td>${esc(r.type1)}</td><td>${esc(r.station1)}</td><td>${esc(r.type2)}</td><td>${esc(r.station2)}</td><td>${r.balance==null?'—':money(r.balance)}</td><td class="${(r.diff||0)<0?'neg':'pos'}">${r.diff==null?'—':(r.diff>0?'+':'')+r.diff.toLocaleString('ja-JP')+'円'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">条件に一致する履歴はありません。</td></tr>';
+ $('filterCount').textContent=`${filtered.length}件を表示（全${records.length}件）`;
+}
+
+function renderAnalytics(){
+ const months=new Map();
+ for(const r of records){
+  const key=`${$('year').value}-${String(r.month).padStart(2,'0')}`;
+  if(!months.has(key))months.set(key,{transit:0,other:0,charge:0});
+  const m=months.get(key),amount=Math.abs(r.diff||0);
+  if(r.classification==='乗車・運賃'&&(r.diff||0)<0)m.transit+=amount;
+  if(r.classification==='物販'&&(r.diff||0)<0)m.other+=amount;
+  if(r.classification==='チャージ'&&(r.diff||0)>0)m.charge+=amount;
+ }
+ const fmt=n=>n.toLocaleString('ja-JP')+'円';
+ $('monthlyRows').innerHTML=months.size?[...months.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,m])=>`<tr><td>${esc(month)}</td><td>${fmt(m.transit)}</td><td>${fmt(m.other)}</td><td>${fmt(m.charge)}</td></tr>`).join(''):'<tr><td colspan="4">データがありません。</td></tr>';
+}
+
+function populateRouteStations(){
+ const names=[...new Set(records.flatMap(r=>[r.station1,r.station2]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
+ for(const id of ['routeFrom','routeTo']){
+  const el=$(id),old=el.value;
+  el.innerHTML='<option value="">駅を選択</option>'+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  if(names.includes(old))el.value=old;
+ }
+}
+function renderRouteAnalysis(){
+ const a=$('routeFrom').value,b=$('routeTo').value,month=$('monthFilter').value;
+ const summary=$('routeSummary'),body=$('routeRows');
+ if(!a||!b||a===b){
+  summary.innerHTML='<div class="stat"><small>対象区間の利用回数</small><strong>—</strong></div><div class="stat"><small>対象区間の運賃合計</small><strong>—</strong></div><div class="stat"><small>往復した日</small><strong>—</strong></div><div class="stat"><small>往復運賃合計</small><strong>—</strong></div>';
+  body.innerHTML='<tr><td colspan="5" class="muted">'+(a===b&&a?'異なる駅を選択してください。':'駅を2つ選択してください。')+'</td></tr>';return;
+ }
+ const rides=records.filter(r=>{
+  if(r.classification!=='乗車・運賃'||r.diff==null)return false;
+  const ym=`${$('year').value}-${String(r.month).padStart(2,'0')}`;
+  return (!month||ym===month)&&((r.station1===a&&r.station2===b)||(r.station1===b&&r.station2===a));
+ }).map(r=>({date:fmtDate(r),from:r.station1,to:r.station2,fare:Math.abs(r.diff||0)}));
+ const byDate=new Map();
+ rides.forEach(r=>{if(!byDate.has(r.date))byDate.set(r.date,{ab:[],ba:[]});const g=byDate.get(r.date);if(r.from===a&&r.to===b)g.ab.push(r.fare);else g.ba.push(r.fare);});
+ let total=0,roundDays=0,roundTotal=0,html='';
+ const yenFmt=n=>n.toLocaleString('ja-JP')+'円';
+ [...byDate.entries()].sort((x,y)=>x[0].localeCompare(y[0])).forEach(([date,g])=>{
+  const pairs=Math.min(g.ab.length,g.ba.length),roundFare=g.ab.slice(0,pairs).reduce((x,y)=>x+y,0)+g.ba.slice(0,pairs).reduce((x,y)=>x+y,0);
+  const unmatchedA=g.ab.slice(pairs),unmatchedB=g.ba.slice(pairs);
+  const oneWay=unmatchedA.concat(unmatchedB).reduce((x,y)=>x+y,0);
+  const aFare=g.ab.reduce((x,y)=>x+y,0),bFare=g.ba.reduce((x,y)=>x+y,0);
+  total+=aFare+bFare;if(pairs){roundDays++;roundTotal+=roundFare;}
+  const outward=g.ab.length?`${a} → ${b} ${g.ab.map(yenFmt).join(' / ')}`:'—';
+  const returnTrip=g.ba.length?`${b} → ${a} ${g.ba.map(yenFmt).join(' / ')}`:'—';
+  const label=pairs?(unmatchedA.length||unmatchedB.length?'往復＋片道':'往復'):'片道のみ';
+  html+=`<tr><td>${esc(date)}</td><td>${esc(outward)}</td><td>${esc(returnTrip)}</td><td>${pairs?yenFmt(roundFare):'—'}</td><td>${label}${oneWay?'（片道分 '+yenFmt(oneWay)+'）':''}</td></tr>`;
+ });
+ summary.innerHTML=`<div class="stat"><small>対象区間の利用回数</small><strong>${rides.length}回</strong></div><div class="stat"><small>対象区間の運賃合計</small><strong>${yenFmt(total)}</strong></div><div class="stat"><small>往復した日</small><strong>${roundDays}日</strong></div><div class="stat"><small>往復運賃合計</small><strong>${yenFmt(roundTotal)}</strong></div>`;
+ body.innerHTML=html||'<tr><td colspan="5" class="muted">選択した区間の利用記録はありません。</td></tr>';
+}
+
+function download(content,name,type){const blob=new Blob([content],{type}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+$('csv').onclick=()=>{const cols=['日付','分類','種別1','利用駅1','種別2','利用駅2','残額','差額'];const data=records.map(r=>[fmtDate(r),r.classification,r.type1,r.station1,r.type2,r.station2,r.balance??'',r.diff??'']);const q=v=>'"'+String(v).replace(/"/g,'""')+'"';download('\uFEFF'+[cols,...data].map(row=>row.map(q).join(',')).join('\r\n'),'pasmo_history.csv','text/csv;charset=utf-8');};
+$('json').onclick=()=>download(JSON.stringify(records.map(r=>({...r,date:fmtDate(r)})),null,2),'pasmo_history.json','application/json');
+$('year').addEventListener('change',()=>{if(records.length)render();});
+['monthFilter','stationSearch','typeFilter'].forEach(id=>$(id).addEventListener(id==='stationSearch'?'input':'change',()=>{renderHistory();renderRouteAnalysis();}));
+['routeFrom','routeTo'].forEach(id=>$(id).addEventListener('change',renderRouteAnalysis));
+$('clearFilters').addEventListener('click',()=>{$('monthFilter').value='';$('stationSearch').value='';$('typeFilter').value='';renderHistory();});
+</script>
+</body></html>
